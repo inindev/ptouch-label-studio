@@ -1,0 +1,18 @@
+{
+  "name": "ptouch-label-studio",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Label editor that prints to a Brother PT-P710BT or PT-D610BT from the browser",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

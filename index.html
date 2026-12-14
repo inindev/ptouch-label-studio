@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>P-Touch Label Studio</title>
+		<link rel="stylesheet" href="./src/style.css" />
+	</head>
+	<body>
+		<header class="bar">
+			<div class="brand">
+				<span id="logo"></span>
+				<span class="name">P-Touch Label Studio</span>
+			</div>
+
+			<div class="conn" id="conn">
+				<span class="dot" id="conn-dot"></span>
+				<div class="conn-text">
+					<span id="conn-title">No printer</span>
+					<span id="conn-detail">Connect a PT-P710BT or PT-D610BT</span>
+				</div>
+				<span class="swatch" id="tape-swatch" hidden><i></i></span>
+			</div>
+
+			<div class="conn-actions">
+				<select id="tape" title="Tape width"></select>
+				<select id="model" title="Printer model (needed for Bluetooth)"></select>
+				<button id="connect-usb" class="btn"></button>
+				<button id="connect-bt" class="btn"></button>
+				<button id="refresh" class="btn icon" title="Read the printer status again" hidden></button>
+				<button id="disconnect" class="btn" hidden></button>
+			</div>
+		</header>
+
+		<div class="work">
+			<section class="stage-wrap">
+				<div class="tools">
+					<button id="add-text" class="tool"></button>
+					<button id="add-image" class="tool"></button>
+					<input id="image-file" type="file" accept="image/*" hidden />
+					<span class="sep"></span>
+					<button id="undo" class="tool icon"></button>
+					<button id="redo" class="tool icon"></button>
+				</div>
+
+				<div class="stage" id="stage">
+					<div class="tape-holder">
+						<canvas id="ruler" class="ruler"></canvas>
+						<canvas id="view" class="tape"></canvas>
+					</div>
+				</div>
+
+				<div class="stage-foot">
+					<span id="size" class="size"></span>
+					<span class="hint" id="hint"></span>
+					<div class="zoom">
+						<button id="zoom-out" class="btn icon ghost" title="Zoom out"></button>
+						<span id="zoom-value">400%</span>
+						<button id="zoom-in" class="btn icon ghost" title="Zoom in"></button>
+					</div>
+				</div>
+			</section>
+
+			<aside class="inspector">
+				<section class="panel" id="props"></section>
+
+				<section class="panel">
+					<h2>Label</h2>
+					<div class="field inline">
+						<span class="lbl" title="Blank tape before and after the content">Padding</span>
+						<span class="pads">
+							<span class="unit-input" title="Before the content"><input id="pad-before" type="number" min="0" max="100" step="0.5" value="7" aria-label="Padding before" /><em>mm</em></span>
+							<span class="unit-input" title="After the content"><input id="pad-after" type="number" min="0" max="100" step="0.5" value="7" aria-label="Padding after" /><em>mm</em></span>
+						</span>
+					</div>
+					<div class="field inline">
+						<label class="switch"><input id="auto-length" type="checkbox" checked /><i></i> Length fits content</label>
+						<span class="unit-input"><input id="length-mm" type="number" min="1" max="1000" step="0.5" value="25.4" disabled /><em>mm</em></span>
+					</div>
+					<div class="field">
+						<span class="lbl">Darkness <output id="threshold-value">128</output></span>
+						<input id="threshold" type="range" min="1" max="255" value="128" title="Gray levels darker than this print black" />
+					</div>
+				</section>
+
+				<section class="panel">
+					<h2>Print options</h2>
+					<label class="switch" title="Leave the tape in the printer after the last label: no feed or cut"><input id="chain" type="checkbox" /><i></i> Chain labels</label>
+					<label class="switch" title="Cut off the blank leader before the label"><input id="precut" type="checkbox" checked /><i></i> Cut off the leader</label>
+					<button id="save-png" class="btn wide"></button>
+				</section>
+
+				<details class="panel activity">
+					<summary>Activity</summary>
+					<pre id="log"></pre>
+				</details>
+
+				<section class="print-dock">
+					<div class="stepper" title="Copies">
+						<button id="copies-down" class="btn icon ghost" title="Fewer copies"></button>
+						<input id="copies" type="number" min="1" max="99" value="1" aria-label="Copies" />
+						<button id="copies-up" class="btn icon ghost" title="More copies"></button>
+					</div>
+					<button id="print" class="btn primary big" disabled></button>
+				</section>
+			</aside>
+		</div>
+		<script type="module" src="./src/main.ts"></script>
+	</body>
+</html>

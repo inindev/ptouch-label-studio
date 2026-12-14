@@ -1,0 +1,25 @@
+# dependencies and build output
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Vite and TypeScript caches
+.vite/
+*.tsbuildinfo
+
+# logs
+*.log
+npm-debug.log*
+
+# environment files
+.env
+.env.*
+
+# editors and operating systems
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
