@@ -19,6 +19,11 @@ export interface Model {
 	    before every label, and precut cuts it off as waste. About 20 mm was
 	    measured on the PT-P700; assumed the same here. */
 	leaderMm: number;
+	/** How much more blank tape the printer leaves before the print than the
+	    label asks for, in mm; it leaves that much less after it. The label
+	    editor moves this much blank space from the start of the label to its
+	    end before printing (shiftStart). */
+	startShiftMm: number;
 }
 
 export const MODELS: Model[] = [
@@ -34,6 +39,7 @@ export const MODELS: Model[] = [
 		hasPrecut: true,
 		pinOffset: 0,
 		leaderMm: 20,
+		startShiftMm: 0, // not measured yet
 	},
 	{
 		name: 'PT-D610BT',
@@ -47,6 +53,10 @@ export const MODELS: Model[] = [
 		hasPrecut: true,
 		pinOffset: 0,
 		leaderMm: 20,
+		// measured with 7 mm of padding asked for at each end: 8.0 mm before
+		// the text and 6.2 mm after it uncorrected, 7.5 and 7.0 mm with 0.85 mm
+		// corrected; the two give 0.9 and 1.1 mm
+		startShiftMm: 1.0,
 	},
 ];
 
@@ -166,6 +176,30 @@ export interface Bitmap {
 	width: number;
 	height: number;
 	bits: Uint8Array;
+}
+
+/** Move up to `dots` blank columns from the start of the label to its end,
+    to make up for a printer that leaves extra tape before the print (a
+    negative count moves them from the end to the start). Only blank columns
+    move: a label with less padding than that is shifted as far as it has. */
+export function shiftStart(bm: Bitmap, dots: number): Bitmap {
+	const { width, height, bits } = bm;
+	const blank = (x: number) => {
+		for (let y = 0; y < height; ++y) if (bits[y * width + x]) return false;
+		return true;
+	};
+	let n = 0;
+	const want = Math.min(Math.abs(Math.round(dots)), width);
+	if (dots > 0) while (n < want && blank(n)) ++n;
+	else while (n < want && blank(width - 1 - n)) ++n;
+	if (n === 0) return bm;
+	const out = new Uint8Array(bits.length);
+	for (let y = 0; y < height; ++y) {
+		const row = bits.subarray(y * width, (y + 1) * width);
+		if (dots > 0) out.set(row.subarray(n), y * width); // blank columns now at the end
+		else out.set(row.subarray(0, width - n), y * width + n);
+	}
+	return { width, height, bits: out };
 }
 
 export interface PrintOptions {

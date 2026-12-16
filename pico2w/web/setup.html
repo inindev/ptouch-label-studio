@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P-Touch Label Studio settings</title>
+<link rel="icon" href="data:,">
+<style>
+	:root { color-scheme: light dark; --accent: #0a5cff; --muted: #6b7280; --line: #d6d9de; --bg: #f5f6f8; --card: #fff; --bad: #c62828; --good: #2e7d32; }
+	@media (prefers-color-scheme: dark) { :root { --line: #3a3f47; --bg: #15171a; --card: #1e2125; --muted: #9aa1ab; } }
+	* { box-sizing: border-box; }
+	body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); }
+	main { max-width: 34rem; margin: 0 auto; padding: 1.25rem 1rem 3rem; }
+	h1 { font-size: 1.3rem; margin: 0 0 .25rem; }
+	h2 { font-size: 1rem; margin: 0 0 .75rem; }
+	.sub { color: var(--muted); margin: 0 0 1.25rem; }
+	section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 1rem; margin-bottom: 1rem; }
+	label { display: block; font-weight: 600; margin: .75rem 0 .3rem; }
+	label:first-of-type { margin-top: 0; }
+	input[type=text], input[type=password], select { width: 100%; padding: .55rem .6rem; font: inherit; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: inherit; }
+	.row { display: flex; gap: .5rem; align-items: center; }
+	.row > :first-child { flex: 1; }
+	.hint { color: var(--muted); font-size: .85rem; margin: .3rem 0 0; }
+	button { font: inherit; padding: .55rem .9rem; border-radius: 7px; border: 1px solid var(--line); background: transparent; color: inherit; cursor: pointer; }
+	button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; width: 100%; padding: .7rem; }
+	button:disabled { opacity: .5; cursor: default; }
+	#status { margin: 0; }
+	.top { min-height: 2.4rem; margin-bottom: .6rem; }
+	a.back { display: inline-flex; align-items: center; gap: .35rem; padding: .45rem .8rem; border: 1px solid var(--line); border-radius: 7px; background: var(--card); color: inherit; text-decoration: none; font-weight: 600; }
+	a.back:hover { border-color: var(--accent); }
+	a { color: var(--accent); }
+	.msg { padding: .7rem .8rem; border-radius: 7px; margin-top: .75rem; }
+	.msg.bad { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
+	.msg.good { background: color-mix(in srgb, var(--good) 14%, transparent); color: var(--good); }
+	.actions { display: flex; justify-content: flex-end; margin-top: .5rem; }
+	.sub-head { display: flex; justify-content: space-between; align-items: center; margin: 1rem 0 .3rem; }
+	.sub-head b { font-weight: 600; }
+	.dev { display: flex; gap: .5rem; align-items: center; padding: .45rem 0; border-top: 1px solid var(--line); }
+	.dev > div { flex: 1; min-width: 0; }
+	.dev small { color: var(--muted); display: block; }
+	#bt-paired, #printer-state { margin: 0; }
+</style>
+</head>
+<body>
+<main>
+	<nav class="top"><a id="editor-link" class="back" href="/" hidden>← Label editor</a></nav>
+	<h1>P-Touch Label Studio</h1>
+	<p class="sub">Device settings</p>
+
+	<section>
+		<h2>Status</h2>
+		<p id="status">Loading…</p>
+	</section>
+
+	<form id="form">
+		<section>
+			<h2>Wi-Fi</h2>
+			<label for="network">Network</label>
+			<div class="row">
+				<select id="network"></select>
+				<button type="button" id="rescan">Scan</button>
+			</div>
+			<p class="hint" id="scan-note"></p>
+			<div id="other-box" hidden>
+				<label for="ssid">Network name</label>
+				<input type="text" id="ssid" maxlength="32" autocapitalize="off" autocomplete="off" spellcheck="false">
+			</div>
+			<label for="password">Password</label>
+			<div class="row">
+				<input type="password" id="password" maxlength="64" autocomplete="off">
+				<button type="button" id="show">Show</button>
+			</div>
+			<p class="hint" id="password-note">Leave empty for an open network.</p>
+		</section>
+
+		<section>
+			<h2>Device</h2>
+			<label for="hostname">Device name</label>
+			<input type="text" id="hostname" maxlength="32" autocapitalize="off" autocomplete="off" spellcheck="false">
+			<p class="hint">The label editor will be at <b>http://<span id="host-preview">ptouch</span>.local</b>. Lowercase letters, digits and hyphens.</p>
+		</section>
+
+		<section>
+			<h2>Printer</h2>
+			<div class="sub-head"><b>Paired printer</b><button type="button" id="bt-forget" hidden>Forget</button></div>
+			<p id="bt-paired">None.</p>
+			<div class="sub-head"><span id="printer-state"></span><button type="button" id="printer-read" hidden>Read status</button></div>
+			<div class="sub-head"><b>Printers in range</b><button type="button" id="bt-scan">Find printers</button></div>
+			<div id="bt-list"></div>
+			<p class="hint" id="bt-note">Turn the printer on, then press <i>Find printers</i>. A pairing is saved at once: <i>Save and restart</i> is not needed for it.</p>
+			<div id="bt-result"></div>
+		</section>
+
+		<button type="submit" class="primary" id="save">Save and restart</button>
+		<div id="result"></div>
+	</form>
+
+	<div class="actions"><button type="button" id="restart">Restart without saving</button></div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const OTHER = '\u0000other';
+let config = null;
+let passwordEdited = false;
+
+async function api(path, body) {
+	const opt = body === undefined ? {} : {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+		body: new URLSearchParams(body).toString(),
+	};
+	const r = await fetch(path, opt);
+	const data = await r.json().catch(() => ({}));
+	if (!r.ok) throw new Error(data.error || `The device answered ${r.status}`);
+	return data;
+}
+
+function showResult(text, good) {
+	$('result').replaceChildren();
+	if (!text) return;
+	const d = document.createElement('div');
+	d.className = `msg ${good ? 'good' : 'bad'}`;
+	d.textContent = text;
+	$('result').append(d);
+}
+
+function showMessage(where, text, good) {
+	$(where).replaceChildren();
+	if (!text) return;
+	const d = document.createElement('div');
+	d.className = `msg ${good ? 'good' : 'bad'}`;
+	d.textContent = text;
+	$(where).append(d);
+}
+
+function chosenSsid() {
+	return $('network').value === OTHER ? $('ssid').value : $('network').value;
+}
+
+function updatePasswordNote() {
+	const same = config && chosenSsid() === config.ssid;
+	$('password').placeholder = same && config.hasPassword ? 'Unchanged' : '';
+	$('password-note').textContent = same && config.hasPassword
+		? 'Leave as it is to keep the saved password.'
+		: 'Leave empty for an open network.';
+}
+
+async function loadStatus() {
+	try {
+		const s = await api('/api/status');
+		let text;
+		if (s.mode === 'setup') {
+			text = `Setup mode, on the device's own network "${s.apSsid}".`;
+			if (s.joinError) text += ` ${s.joinError}.`;
+		} else if (s.mode === 'connected') {
+			text = `Connected to "${s.ssid}" as ${s.hostname}.local (${s.ip}, ${s.rssi} dBm).`;
+			$('editor-link').hidden = false;
+		} else {
+			text = 'Starting.';
+		}
+		$('status').textContent = text;
+		showPrinter(s);
+	} catch (e) {
+		$('status').textContent = `No answer from the device: ${e.message}`;
+	}
+}
+
+function fillNetworks(list) {
+	const sel = $('network');
+	const current = sel.value || (config && config.ssid) || '';
+	sel.replaceChildren();
+	const names = list.map((n) => n.ssid);
+	if (current && current !== OTHER && !names.includes(current)) {
+		sel.add(new Option(`${current} (not in range)`, current));
+	}
+	for (const n of list) {
+		const lock = n.security === 'open' ? '' : ' 🔒';
+		sel.add(new Option(`${n.ssid}${lock}  ${n.rssi} dBm`, n.ssid));
+	}
+	sel.add(new Option('Other network…', OTHER));
+	sel.value = current || (list[0] ? list[0].ssid : OTHER);
+	if (!sel.value) sel.value = OTHER;
+	$('other-box').hidden = sel.value !== OTHER;
+	updatePasswordNote();
+}
+
+async function loadNetworks() {
+	try {
+		const r = await api('/api/wifi/networks');
+		fillNetworks(r.networks);
+		$('rescan').disabled = r.scanning;
+		$('scan-note').textContent = r.scanning ? 'Scanning…' : (r.networks.length ? '' : 'No networks found.');
+		if (r.scanning) setTimeout(loadNetworks, 1000);
+	} catch (e) {
+		// in setup mode a scan can drop this connection for a few seconds
+		$('scan-note').textContent = 'Waiting for the device…';
+		setTimeout(loadNetworks, 2000);
+	}
+}
+
+$('rescan').addEventListener('click', async () => {
+	$('rescan').disabled = true;
+	$('scan-note').textContent = 'Scanning… on the setup network your connection may drop for a few seconds.';
+	try {
+		await api('/api/wifi/scan', {});
+	} catch (e) {
+		// the scan may have started even if the answer was lost
+	}
+	setTimeout(loadNetworks, 1500);
+});
+
+$('network').addEventListener('change', () => {
+	$('other-box').hidden = $('network').value !== OTHER;
+	if ($('network').value === OTHER) $('ssid').focus();
+	updatePasswordNote();
+});
+$('ssid').addEventListener('input', updatePasswordNote);
+$('password').addEventListener('input', () => (passwordEdited = true));
+$('show').addEventListener('click', () => {
+	const p = $('password');
+	p.type = p.type === 'password' ? 'text' : 'password';
+	$('show').textContent = p.type === 'password' ? 'Show' : 'Hide';
+});
+$('hostname').addEventListener('input', () => {
+	$('host-preview').textContent = $('hostname').value || 'ptouch';
+});
+
+$('form').addEventListener('submit', async (e) => {
+	e.preventDefault();
+	const ssid = chosenSsid();
+	const hostname = $('hostname').value.trim().toLowerCase();
+	const body = { ssid, hostname };
+	// send the password only if it was typed, or the network changed
+	if (passwordEdited || !config || ssid !== config.ssid) body.password = $('password').value;
+	$('save').disabled = true;
+	showResult('');
+	try {
+		await api('/api/config', body);
+		showResult(`Saved. The device is restarting and will join "${ssid}". ` +
+			`Reconnect this phone or computer to that network, then open http://${hostname}.local`, true);
+	} catch (err) {
+		showResult(err.message, false);
+		$('save').disabled = false;
+	}
+});
+
+$('restart').addEventListener('click', async () => {
+	try {
+		await api('/api/restart', {});
+		showResult('Restarting.', true);
+	} catch (err) {
+		showResult(err.message, false);
+	}
+});
+
+
+// ---------------------------------------------------------------- Bluetooth printer
+
+let bt = null; // the last /api/bt/devices
+let pairingAddr = '';
+
+function formatAge(seconds) {
+	if (seconds < 90) return `${Math.round(seconds)} s`;
+	if (seconds < 90 * 60) return `${Math.round(seconds / 60)} min`;
+	return `${Math.round(seconds / 3600)} h`;
+}
+
+function showPrinter(s) {
+	let text;
+	if (s.printerBusy) text = 'Reading the printer…';
+	else if (s.tape) {
+		const errors = s.errors.length ? `error: ${s.errors.join(', ')}` : 'ready';
+		text = `${s.tape.widthMm} mm ${s.tape.media}, ${errors}`;
+		if (!s.connected && s.statusAge !== null) text += ` (read ${formatAge(s.statusAge)} ago)`;
+		if (s.printerError) text += `. Last attempt: ${s.printerError}`;
+	} else text = s.printerError || 'Status not read yet.';
+	$('printer-state').textContent = text;
+	$('printer-read').hidden = !(bt && bt.paired);
+	$('printer-read').disabled = s.printerBusy;
+}
+
+function renderBt() {
+	const paired = bt.paired;
+	$('bt-paired').textContent = paired
+		? `${paired.name} (${paired.model || 'unknown model'}), ${paired.addr}`
+		: 'None.';
+	$('bt-forget').hidden = !paired;
+	const busy = bt.scanning || bt.pairing.state === 'pairing';
+	$('bt-scan').disabled = busy || !bt.ready;
+	$('bt-scan').textContent = bt.scanning ? 'Searching…' : 'Find printers';
+
+	const list = $('bt-list');
+	list.replaceChildren();
+	const printers = bt.devices.filter((d) => d.model);
+	for (const d of printers) {
+		const row = document.createElement('div');
+		row.className = 'dev';
+		const info = document.createElement('div');
+		info.textContent = d.name;
+		const small = document.createElement('small');
+		small.textContent = `${d.model} · ${d.addr}${d.rssi ? ` · ${d.rssi} dBm` : ''}`;
+		info.append(small);
+		const b = document.createElement('button');
+		b.type = 'button';
+		const isPaired = paired && paired.addr === d.addr;
+		const isPairing = bt.pairing.state === 'pairing' && bt.pairing.addr === d.addr;
+		b.textContent = isPairing ? 'Pairing…' : isPaired ? 'Pair again' : 'Pair';
+		b.disabled = busy;
+		b.addEventListener('click', () => pair(d));
+		row.append(info, b);
+		list.append(row);
+	}
+	const others = bt.devices.length - printers.length;
+	let note;
+	if (!bt.ready) note = 'Bluetooth is starting…';
+	else if (bt.scanning) note = 'Searching for about 15 seconds. Keep the printer on.';
+	else if (bt.devices.length === 0) note = 'Turn the printer on, then press Find printers. A pairing is saved at once: Save and restart is not needed for it.';
+	else if (!printers.length) note = `No printer found${others ? ` (${others} other Bluetooth device${others > 1 ? 's' : ''} nearby)` : ''}. Is the printer on?`;
+	else note = others ? `${others} other Bluetooth device${others > 1 ? 's' : ''} nearby, not shown.` : '';
+	$('bt-note').textContent = note;
+}
+
+async function loadBt() {
+	try {
+		bt = await api('/api/bt/devices');
+		renderBt();
+		if (pairingAddr && bt.pairing.addr === pairingAddr && bt.pairing.state !== 'pairing') {
+			if (bt.pairing.state === 'done') {
+				showMessage('bt-result', `Paired with ${bt.paired ? bt.paired.name : pairingAddr}. Reading its status…`, true);
+				setTimeout(loadStatus, 4000);
+			} else {
+				showMessage('bt-result', bt.pairing.error || 'Pairing failed.', false);
+			}
+			pairingAddr = '';
+		}
+		if (!bt.ready || bt.scanning || bt.pairing.state === 'pairing') setTimeout(loadBt, 1000);
+	} catch (e) {
+		setTimeout(loadBt, 2000);
+	}
+}
+
+async function pair(d) {
+	showMessage('bt-result', '');
+	try {
+		await api('/api/bt/pair', { addr: d.addr });
+		pairingAddr = d.addr;
+		showMessage('bt-result', `Pairing with ${d.name}… if the printer asks, confirm on it.`, true);
+	} catch (e) {
+		showMessage('bt-result', e.message, false);
+	}
+	loadBt();
+}
+
+$('bt-scan').addEventListener('click', async () => {
+	showMessage('bt-result', '');
+	try {
+		await api('/api/bt/scan', {});
+	} catch (e) {
+		showMessage('bt-result', e.message, false);
+	}
+	loadBt();
+});
+
+$('bt-forget').addEventListener('click', async () => {
+	if (!bt.paired || !confirm(`Forget ${bt.paired.name}? You can pair it again later.`)) return;
+	try {
+		await api('/api/bt/forget', {});
+		showMessage('bt-result', `${bt.paired.name} forgotten.`, true);
+	} catch (e) {
+		showMessage('bt-result', e.message, false);
+	}
+	setTimeout(() => { loadBt(); loadStatus(); }, 1000);
+});
+
+$('printer-read').addEventListener('click', async () => {
+	$('printer-read').disabled = true;
+	$('printer-state').textContent = 'Reading the printer…';
+	try {
+		await api('/api/printer/refresh', {});
+	} catch (e) {
+		$('printer-state').textContent = e.message;
+		$('printer-read').disabled = false;
+		return;
+	}
+	// connecting can take a while: up to about 25 seconds
+	for (let i = 0; i < 30; ++i) {
+		await new Promise((r) => setTimeout(r, 1000));
+		const s = await api('/api/status').catch(() => null);
+		if (!s) continue;
+		if (!s.printerBusy && i > 0) { showPrinter(s); return; }
+	}
+	loadStatus();
+});
+
+
+(async () => {
+	try {
+		config = await api('/api/config');
+		$('hostname').value = config.hostname;
+		$('host-preview').textContent = config.hostname;
+	} catch (e) {
+		showResult(`Could not read the settings: ${e.message}`, false);
+	}
+	await loadBt();
+	loadStatus();
+	loadNetworks();
+})();
+</script>
+</body>
+</html>

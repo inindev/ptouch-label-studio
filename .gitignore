@@ -23,3 +23,7 @@ npm-debug.log*
 *.swp
 .DS_Store
 Thumbs.db
+
+# firmware build output
+pico2w/build/
+pico2w/build-tests/

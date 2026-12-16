@@ -81,6 +81,7 @@ Fonts: the *Font* list offers the common fonts found on this computer.
 ```sh
 npm install
 npm run dev      # live-reloading page on http://localhost:5173
+npm run dev:device  # the same, with a mock of the pico2w device's web service
 npm run build    # one self-contained file: dist/index.html
 ```
 
@@ -95,6 +96,7 @@ npm run build    # one self-contained file: dist/index.html
 | `src/icons.ts` | line icons used by the page |
 | `src/fonts.ts` | font list: the common fonts that are installed |
 | `src/printer.ts` | the two models, tape table, protocol commands |
+| `src/device.ts` | printing through the pico2w device, when it serves the page |
 | `src/transport.ts` | WebUSB and Web Serial behind one interface |
 | `src/web-apis.d.ts` | type declarations for WebUSB and Web Serial |
 | `src/style.css` | styles |

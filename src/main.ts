@@ -11,6 +11,7 @@ import {
 	type SizePreset,
 	type TextItem,
 } from './editor';
+import { Device, type DeviceStatus } from './device';
 import * as fonts from './fonts';
 import { History } from './history';
 import { icons } from './icons';
@@ -24,6 +25,7 @@ import {
 	describeStatus,
 	hex,
 	modelByPid,
+	shiftStart,
 	tapeByMm,
 } from './printer';
 import { SerialTransport, UsbTransport, type Transport } from './transport';
@@ -41,6 +43,7 @@ const ui = {
 	connectBt: $<HTMLButtonElement>('connect-bt'),
 	refresh: $<HTMLButtonElement>('refresh'),
 	disconnect: $<HTMLButtonElement>('disconnect'),
+	deviceSettings: $<HTMLAnchorElement>('device-settings'),
 	addText: $<HTMLButtonElement>('add-text'),
 	addImage: $<HTMLButtonElement>('add-image'),
 	hint: $('hint'),
@@ -127,9 +130,10 @@ const history = new History(label);
 
 for (const m of MODELS) ui.model.add(new Option(m.name, String(m.pid)));
 
-/** The model the preview is for: the connected printer, or the one selected */
+/** The model the preview is for: the connected printer, the device's printer, or the one selected */
 function currentModel() {
-	return printer?.model ?? modelByPid(Number(ui.model.value)) ?? MODELS[0];
+	const deviceModel = MODELS.find((m) => m.name === deviceStatus?.model);
+	return printer?.model ?? deviceModel ?? modelByPid(Number(ui.model.value)) ?? MODELS[0];
 }
 
 function syncLeader() {
@@ -547,6 +551,9 @@ function buildProps(it: Item | null) {
 
 let printer: Printer | null = null;
 let busy = false;
+/** The device serving this page, if it is served by one: it prints instead of WebUSB and Web Serial */
+let device: Device | null = null;
+let deviceStatus: DeviceStatus | null = null;
 
 type ConnState = 'idle' | 'ok' | 'error' | 'busy';
 
@@ -557,6 +564,10 @@ function showConn(title: string, detail: string, state: ConnState) {
 }
 
 function updateButtons() {
+	if (device) {
+		updateDeviceButtons(device);
+		return;
+	}
 	const connected = printer !== null;
 	ui.connectUsb.hidden = ui.connectBt.hidden = ui.model.hidden = connected;
 	ui.refresh.hidden = ui.disconnect.hidden = !connected;
@@ -571,6 +582,21 @@ function updateButtons() {
 	ui.print.disabled = busy || !connected;
 	ui.print.innerHTML = `${icons.printer}<span>Print label</span>`;
 	ui.print.title = connected ? '' : 'Connect a printer first';
+	if (busy) ui.conn.dataset.state = 'busy';
+}
+
+function updateDeviceButtons(_d: Device) {
+	ui.connectUsb.hidden = ui.connectBt.hidden = ui.model.hidden = ui.disconnect.hidden = true;
+	ui.refresh.hidden = false;
+	ui.deviceSettings.hidden = false;
+	ui.refresh.disabled = busy;
+	ui.swatch.hidden = !deviceStatus?.tape;
+	const reported = !!deviceStatus?.tape;
+	ui.tape.disabled = reported;
+	ui.tape.title = reported ? 'The tape loaded in the printer' : 'Tape width';
+	ui.print.disabled = busy;
+	ui.print.innerHTML = `${icons.printer}<span>Print label</span>`;
+	ui.print.title = '';
 	if (busy) ui.conn.dataset.state = 'busy';
 }
 
@@ -648,7 +674,7 @@ ui.connectBt.addEventListener('click', () =>
 	}),
 );
 
-ui.refresh.addEventListener('click', () => run('Status', readStatus));
+ui.refresh.addEventListener('click', () => run('Status', device ? refreshDevice : readStatus));
 
 ui.disconnect.addEventListener('click', () =>
 	run('Disconnect', async () => {
@@ -678,9 +704,14 @@ ui.copiesUp.addEventListener('click', () => (ui.copies.value = String(clampCopie
 
 ui.print.addEventListener('click', () =>
 	run('Print', async () => {
-		const pr = printer!;
-		const bm = label.render();
+		// the printer's own start offset, made up for: see Model.startShiftMm
+		const bm = shiftStart(label.render(), mmToDots(currentModel().startShiftMm));
 		const copies = clampCopies(Number(ui.copies.value));
+		if (device) {
+			await printOnDevice(device, bm, copies);
+			return;
+		}
+		const pr = printer!;
 		// the padding is part of the image, so the printer adds next to nothing:
 		// 1 dot, as the PT-D460BT family setup does (0 can leave black on the next label)
 		await pr.print(bm, { copies, chain: ui.chain.checked, precut: ui.precut.checked, feed: 1 }, (msg) => {
@@ -692,6 +723,101 @@ ui.print.addEventListener('click', () =>
 	}),
 );
 
+// ---------------------------------------------------------------- device
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function describeDevice(s: DeviceStatus): { title: string; detail: string; state: ConnState } {
+	const title = `${s.model ?? 'Printer'} · ${s.hostname}.local`;
+	if (!s.tape) {
+		if (s.printerBusy) return { title, detail: 'Connecting to the printer…', state: 'busy' };
+		if (s.printerError) return { title, detail: s.printerError, state: 'error' };
+		return { title, detail: 'Printer not connected: turn it on, then read its status again', state: 'idle' };
+	}
+	const tape = tapeByMm(s.tape.widthMm)?.label ?? `${s.tape.widthMm} mm`;
+	const bg = TAPE_COLORS[s.tape.tapeColor]?.[0] ?? `color 0x${s.tape.tapeColor.toString(16)}`;
+	const ink = TEXT_COLORS[s.tape.textColor]?.[0] ?? `color 0x${s.tape.textColor.toString(16)}`;
+	let detail = `${tape} ${s.tape.media}, ${ink} on ${bg} · ${s.errors.length ? `error: ${s.errors.join(', ')}` : 'ready'}`;
+	if (!s.connected && s.statusAge !== null) detail += ` · read ${formatAge(s.statusAge)} ago`;
+	return { title, detail, state: s.errors.length ? 'error' : 'ok' };
+}
+
+function formatAge(seconds: number) {
+	if (seconds < 90) return `${Math.round(seconds)} s`;
+	if (seconds < 90 * 60) return `${Math.round(seconds / 60)} min`;
+	return `${Math.round(seconds / 3600)} h`;
+}
+
+/** Show the device's printer and take its tape and colors for the design */
+function applyDeviceStatus(s: DeviceStatus) {
+	const before = JSON.stringify(deviceStatus?.tape ?? null) + deviceStatus?.model;
+	deviceStatus = s;
+	const d = describeDevice(s);
+	showConn(d.title, d.detail, d.state);
+	if (JSON.stringify(s.tape ?? null) + s.model === before) {
+		updateButtons();
+		return;
+	}
+	if (s.tape) {
+		log(`Printer: ${d.detail}`);
+		if (tapeByMm(s.tape.widthMm) && s.tape.widthMm !== label.tapeMm) setTape(s.tape.widthMm);
+		view.tapeColor = TAPE_COLORS[s.tape.tapeColor]?.[1] ?? '#ffffff';
+		view.inkColor = TEXT_COLORS[s.tape.textColor]?.[1] ?? '#000000';
+		ui.swatch.style.background = view.tapeColor;
+		(ui.swatch.firstElementChild as HTMLElement).style.background = view.inkColor;
+	}
+	syncLeader();
+	refresh();
+	updateButtons();
+}
+
+/** Ask the device to read the printer again, and wait for a fresh status */
+async function refreshDevice() {
+	const d = device!;
+	await d.refresh();
+	// connecting over Bluetooth can take the device up to about 20 seconds
+	for (let i = 0; i < 25; ++i) {
+		await sleep(1000);
+		const s = await d.status();
+		if (s.printerBusy) {
+			applyDeviceStatus(s);
+			continue;
+		}
+		if (s.statusAge !== null && s.statusAge < 3) {
+			applyDeviceStatus(s);
+			return;
+		}
+		if (s.printerError) {
+			applyDeviceStatus(s);
+			throw new Error(s.printerError);
+		}
+	}
+	applyDeviceStatus(await d.status());
+	if (!deviceStatus?.connected) throw new Error('the printer did not answer');
+}
+
+async function printOnDevice(d: Device, bm: ReturnType<Label['render']>, copies: number) {
+	const id = await d.print(bm, { copies, chain: ui.chain.checked, precut: ui.precut.checked });
+	log(`Sent ${bm.width} raster lines to the device (job ${id})`);
+	const s = await d.waitForJob(id, (job) => {
+		const msg = job.state === 'queued' ? 'Waiting for the printer' : `Printing ${job.copy} of ${job.copies}`;
+		log(msg);
+		ui.connDetail.textContent = msg;
+	});
+	log(`Printed ${copies} × ${bm.width} raster lines`);
+	applyDeviceStatus(s);
+}
+
+/** Keep the printer's state current while the page is open */
+async function pollDevice() {
+	if (!device || busy || document.hidden) return;
+	try {
+		applyDeviceStatus(await device.status());
+	} catch (e) {
+		showConn('Device not answering', (e as Error).message, 'error');
+	}
+}
+
 ui.savePng.addEventListener('click', async () => {
 	const blob = await bitmapToPng(label.render());
 	const a = el('a', { href: URL.createObjectURL(blob), download: 'label.png' });
@@ -701,11 +827,7 @@ ui.savePng.addEventListener('click', async () => {
 
 // ---------------------------------------------------------------- start
 
-if (!navigator.usb && !navigator.serial) {
-	showConn('No printer', 'This browser cannot reach printers: use desktop Chrome or Edge. You can still design and save PNGs.', 'error');
-} else {
-	showConn('No printer', 'Connect a PT-P710BT or PT-D610BT', 'idle');
-}
+showConn('No printer', 'Looking for printers…', 'idle');
 syncLeader();
 setTape(label.tapeMm);
 addText(); // start with one text item to edit
@@ -713,4 +835,18 @@ view.autoZoom(stageWidth());
 refresh();
 history.reset(); // the starting design is not a step to undo
 showUndo();
+updateButtons();
+
+// served by the device: print through it; otherwise WebUSB and Web Serial
+device = await Device.detect();
+if (device) {
+	log('Printing through the device serving this page');
+	await pollDevice();
+	setInterval(pollDevice, 5000);
+	document.addEventListener('visibilitychange', () => void pollDevice());
+} else if (!navigator.usb && !navigator.serial) {
+	showConn('No printer', 'This browser cannot reach printers: use desktop Chrome or Edge. You can still design and save PNGs.', 'error');
+} else {
+	showConn('No printer', 'Connect a PT-P710BT or PT-D610BT', 'idle');
+}
 updateButtons();
