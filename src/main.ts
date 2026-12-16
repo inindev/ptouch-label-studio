@@ -212,6 +212,38 @@ function applyFits() {
 	}
 }
 
+/** The font and size of the last text edited, kept in the browser for new
+    text, so they last across reloads. Each address the page is served
+    from has its own. */
+const TEXT_STYLE_KEY = 'ptouch-label-studio.textStyle';
+type TextStyle = Pick<TextItem, 'font' | 'size' | 'fit'>;
+
+function savedTextStyle(): TextStyle {
+	const fallback: TextStyle = { font: fonts.defaultFamily(), size: 48, fit: 'max' };
+	let s: Partial<TextStyle> | null = null;
+	try {
+		s = JSON.parse(localStorage.getItem(TEXT_STYLE_KEY) ?? 'null');
+	} catch {
+		/* storage off, or not ours: use the defaults */
+	}
+	if (!s || typeof s !== 'object') return fallback;
+	const size = s.size;
+	return {
+		// a font saved on another computer may not be installed here
+		font: typeof s.font === 'string' && fonts.isInstalled(s.font) ? s.font : fallback.font,
+		size: typeof size === 'number' && Number.isInteger(size) && size >= 4 && size <= 1000 ? size : fallback.size,
+		fit: s.fit === null || sizePresets.some((p) => p.preset === s.fit) ? (s.fit as TextStyle['fit']) : fallback.fit,
+	};
+}
+
+function saveTextStyle(t: TextItem) {
+	try {
+		localStorage.setItem(TEXT_STYLE_KEY, JSON.stringify({ font: t.font, size: t.size, fit: t.fit }));
+	} catch {
+		/* storage off: nothing is remembered */
+	}
+}
+
 /** Updates the open properties panel after a refresh */
 let syncProps: (() => void) | null = null;
 
@@ -220,6 +252,7 @@ let syncProps: (() => void) | null = null;
 function refresh(merge?: string) {
 	applyFits();
 	keepSelection();
+	if (view.selected?.kind === 'text') saveTextStyle(view.selected);
 	syncLeader();
 	syncProps?.();
 	view.redraw();
@@ -292,9 +325,7 @@ function addText() {
 		x: insertX(),
 		dy: 0,
 		text: 'Label',
-		font: fonts.defaultFamily(),
-		size: 48, // dots
-		fit: 'max',
+		...savedTextStyle(), // font, size in dots, size preset
 		bold: false,
 		italic: false,
 	}) as TextItem;
@@ -588,7 +619,8 @@ function updateButtons() {
 function updateDeviceButtons(_d: Device) {
 	ui.connectUsb.hidden = ui.connectBt.hidden = ui.model.hidden = ui.disconnect.hidden = true;
 	ui.refresh.hidden = false;
-	ui.deviceSettings.hidden = false;
+	// older firmware does not send features, and has the setup page
+	ui.deviceSettings.hidden = !(deviceStatus?.features ?? ['setup']).includes('setup');
 	ui.refresh.disabled = busy;
 	ui.swatch.hidden = !deviceStatus?.tape;
 	const reported = !!deviceStatus?.tape;
@@ -818,6 +850,29 @@ async function pollDevice() {
 	}
 }
 
+/** Have the device read the printer again when someone looks at the page:
+    when it loads, and when it is shown or focused again (at most every
+    10 s), so a cassette changed in the meantime shows up. The device does
+    not read it on a timer, so the printer can turn itself off. */
+let lookedAt = -Infinity;
+async function deviceLook() {
+	if (!device || busy || document.hidden) return;
+	if (performance.now() - lookedAt < 10_000) {
+		await pollDevice();
+		return;
+	}
+	lookedAt = performance.now();
+	try {
+		await device.refresh();
+	} catch {
+		/* the status poll shows what is wrong */
+	}
+	// over USB the read takes a moment; a Bluetooth connection, which takes
+	// longer, shows up in the 5 s status poll
+	await sleep(1000);
+	await pollDevice();
+}
+
 ui.savePng.addEventListener('click', async () => {
 	const blob = await bitmapToPng(label.render());
 	const a = el('a', { href: URL.createObjectURL(blob), download: 'label.png' });
@@ -842,8 +897,10 @@ device = await Device.detect();
 if (device) {
 	log('Printing through the device serving this page');
 	await pollDevice();
+	void deviceLook();
 	setInterval(pollDevice, 5000);
-	document.addEventListener('visibilitychange', () => void pollDevice());
+	document.addEventListener('visibilitychange', () => void (document.hidden ? undefined : deviceLook()));
+	window.addEventListener('focus', () => void deviceLook());
 } else if (!navigator.usb && !navigator.serial) {
 	showConn('No printer', 'This browser cannot reach printers: use desktop Chrome or Edge. You can still design and save PNGs.', 'error');
 } else {

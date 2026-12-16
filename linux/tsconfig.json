@@ -1,0 +1,9 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true
+  },
+  "include": ["../linux", "../api", "../pico2w/mock", "../src/web-apis.d.ts", "../vite.config.ts"]
+}

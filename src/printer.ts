@@ -258,7 +258,7 @@ export class Printer {
 	    on, the printer cuts between copies. Reads the status first and refuses
 	    to print if the printer reports an error or the label does not match
 	    the loaded tape. */
-	async print(bm: Bitmap, opt: PrintOptions, progress?: (msg: string) => void) {
+	async print(bm: Bitmap, opt: PrintOptions, progress?: (msg: string, copy: number, copies: number) => void) {
 		await this.init();
 		const st = await this.getStatus();
 		if (st.errors.length) throw new Error(`Printer reports: ${st.errors.join(', ')}`);
@@ -269,7 +269,7 @@ export class Printer {
 		}
 		if (bm.width < 1) throw new Error('Nothing to print');
 		for (let n = 1; n <= opt.copies; ++n) {
-			progress?.(`Printing ${n} of ${opt.copies}`);
+			progress?.(`Printing ${n} of ${opt.copies}`, n, opt.copies);
 			await this.printImage(bm, opt);
 			// every copy but the last ends with "print"; the last with "print with feeding"
 			await this.finalize(opt.chain || n < opt.copies);

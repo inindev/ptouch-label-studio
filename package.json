@@ -9,9 +9,11 @@
     "dev": "vite",
     "dev:device": "vite --mode device",
     "build": "tsc --noEmit && vite build",
+    "build:linux": "npm run build && tsc -p linux/tsconfig.json && vite build --config linux/vite.config.ts",
     "preview": "vite preview"
   },
   "devDependencies": {
+    "@types/node": "^20.19.43",
     "typescript": "^7.0.2",
     "vite": "^8.4.3",
     "vite-plugin-singlefile": "^2.3.4"

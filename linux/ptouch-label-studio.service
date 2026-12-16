@@ -1,0 +1,22 @@
+[Unit]
+Description=P-Touch Label Studio (label editor, printing over USB)
+After=network.target
+
+[Service]
+ExecStart=/usr/bin/node /opt/ptouch-label-studio/linux/server.mjs --port 8080
+Environment=NODE_ENV=production
+# A throwaway system user for each run, in the lp group, which owns
+# /dev/usb/lp*. It can read the files under /opt and write nowhere.
+DynamicUser=yes
+SupplementaryGroups=lp
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+# AF_NETLINK: Node reads the computer's addresses over netlink
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

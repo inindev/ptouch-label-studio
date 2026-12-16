@@ -4,6 +4,10 @@ A single web page that designs a label and prints it on a Brother **PT-P710BT**
 or **PT-D610BT**, straight from the browser. Nothing needs to be installed on the computer.
 
 - Connect over **USB** (WebUSB) or **Bluetooth** (Web Serial, Serial Port Profile).
+- Or let a device serve the page and drive the printer, so any browser on the
+  network can print: the [pico2w firmware](pico2w/README.md) (an RP2350
+  board, printer on Bluetooth) or the [Linux service](linux/README.md)
+  (printer on USB).
 - The loaded tape is read from the printer: the canvas takes the tape's
   printable height and its colors. Without a printer, pick the tape width in
   the tape list.
@@ -83,6 +87,7 @@ npm install
 npm run dev      # live-reloading page on http://localhost:5173
 npm run dev:device  # the same, with a mock of the pico2w device's web service
 npm run build    # one self-contained file: dist/index.html
+npm run build:linux  # the same, and the Linux service: dist/linux/server.mjs
 ```
 
 ## Files
@@ -96,7 +101,11 @@ npm run build    # one self-contained file: dist/index.html
 | `src/icons.ts` | line icons used by the page |
 | `src/fonts.ts` | font list: the common fonts that are installed |
 | `src/printer.ts` | the two models, tape table, protocol commands |
-| `src/device.ts` | printing through the pico2w device, when it serves the page |
+| `src/device.ts` | printing through a device (pico2w or Linux), when it serves the page |
 | `src/transport.ts` | WebUSB and Web Serial behind one interface |
 | `src/web-apis.d.ts` | type declarations for WebUSB and Web Serial |
 | `src/style.css` | styles |
+| `api/types.ts` | the device API that the page uses, as both devices answer it |
+| `api/router.ts` | that API over `node:http`, for the Linux service and the mock |
+| `linux/` | the Linux service: serves the page, prints over USB |
+| `pico2w/` | the firmware for the RP2350 board |

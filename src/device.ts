@@ -1,49 +1,12 @@
-// The P-Touch Label Studio device (the pico2w firmware): when the device
-// serves this page, the page prints through its web service instead of
-// WebUSB or Web Serial. The device drives the printer itself.
+// A P-Touch Label Studio device (the pico2w firmware, or the Linux USB
+// service in linux/): when a device serves this page, the page prints
+// through its web service (api/types.ts) instead of WebUSB or Web Serial.
+// The device drives the printer itself.
 
+import type { DeviceJob, DevicePrintOptions, DeviceStatus } from '../api/types';
 import type { Bitmap } from './printer';
 
-export interface DeviceTape {
-	widthMm: number;
-	px: number;
-	media: string;
-	tapeColor: number;
-	textColor: number;
-}
-
-export interface DeviceJob {
-	id: number;
-	state: 'queued' | 'printing' | 'done' | 'failed';
-	copy: number;
-	copies: number;
-	error: string | null;
-}
-
-export interface DeviceStatus {
-	mode: 'connected' | 'setup' | 'starting';
-	ssid: string;
-	hostname: string;
-	ip: string;
-	firmware: string;
-	connected: boolean;
-	model: string | null;
-	tape: DeviceTape | null;
-	/** seconds since the printer's status was read; null if never */
-	statusAge: number | null;
-	errors: string[];
-	/** connecting to the printer, or reading its status */
-	printerBusy?: boolean;
-	/** why the printer could not be reached the last time; null if it was */
-	printerError?: string | null;
-	job: DeviceJob | null;
-}
-
-export interface DevicePrintOptions {
-	copies: number;
-	chain: boolean;
-	precut: boolean;
-}
+export type { DeviceJob, DevicePrintOptions, DeviceStatus, DeviceTape } from '../api/types';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
 	const r = await fetch(path, { cache: 'no-store', ...init });

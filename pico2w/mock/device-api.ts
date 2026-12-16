@@ -13,6 +13,8 @@ import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
+import { ApiError, handleApi, json, readBody, type Backend } from '../../api/router.ts';
+import type { DeviceStatus } from '../../api/types.ts';
 
 const TAPE_PX: Record<number, number> = { 4: 24, 6: 32, 9: 52, 12: 76, 18: 120, 24: 128 };
 const COPY_MS = 1500; // how long the mock takes to "print" one copy
@@ -40,22 +42,6 @@ interface Job {
 	error: string | null;
 }
 
-function readBody(req: IncomingMessage): Promise<Buffer> {
-	return new Promise((resolve, reject) => {
-		const chunks: Buffer[] = [];
-		req.on('data', (c: Buffer) => chunks.push(c));
-		req.on('end', () => resolve(Buffer.concat(chunks)));
-		req.on('error', reject);
-	});
-}
-
-function json(res: ServerResponse, status: number, body: unknown) {
-	res.statusCode = status;
-	res.setHeader('Content-Type', 'application/json');
-	res.setHeader('Cache-Control', 'no-store');
-	res.end(JSON.stringify(body));
-}
-
 export function mockDevice(): Plugin {
 	const state = {
 		connected: true,
@@ -78,7 +64,7 @@ export function mockDevice(): Plugin {
 	let nextId = 1;
 	let last: { query: Record<string, string>; body: string } | null = null;
 
-	const status = () => ({
+	const status = (): DeviceStatus & Record<string, unknown> => ({
 		mode: 'connected',
 		ssid: state.ssid,
 		hostname: state.hostname,
@@ -88,6 +74,7 @@ export function mockDevice(): Plugin {
 		joinError: '',
 		uptime: Math.round(process.uptime()),
 		firmware: 'mock',
+		features: ['setup'],
 		connected: state.connected,
 		model: state.connected || state.readAt ? state.model : null,
 		tape: state.connected
@@ -133,6 +120,25 @@ export function mockDevice(): Plugin {
 		}, 300);
 	}
 
+	const backend: Backend = {
+		status,
+		refresh() {
+			if (state.connected) state.readAt = Date.now();
+		},
+		print(req) {
+			const { height } = req.bitmap;
+			if (job && (job.state === 'queued' || job.state === 'printing')) throw new ApiError(409, 'A label is already printing');
+			if (!state.connected) throw new ApiError(409, 'The printer is not connected');
+			if (state.errors.length) throw new ApiError(409, `Printer reports: ${state.errors.join(', ')}`);
+			const px = TAPE_PX[state.widthMm];
+			if (height !== px) throw new ApiError(409, `The label is ${height} dots high, but the loaded ${state.widthMm} mm tape needs ${px}`);
+			last = { query: req.query, body: req.body.toString('base64') };
+			job = { id: nextId++, state: 'queued', copy: 0, copies: req.copies, error: null };
+			run(job);
+			return job.id;
+		},
+	};
+
 	async function handle(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
 		const url = new URL(req.url ?? '/', 'http://device');
 		const path = url.pathname;
@@ -146,7 +152,6 @@ export function mockDevice(): Plugin {
 		}
 		if (!path.startsWith('/api/')) return false;
 
-		if (method === 'GET' && path === '/api/status') return json(res, 200, status()), true;
 		if (method === 'GET' && path === '/api/config')
 			return json(res, 200, { ssid: state.ssid, hasPassword: true, hostname: state.hostname, btPrinter: btDevices().paired }), true;
 		if (method === 'GET' && path === '/api/bt/devices') return json(res, 200, btDevices()), true;
@@ -154,11 +159,9 @@ export function mockDevice(): Plugin {
 			return json(res, 200, { scanning: false, networks: [{ ssid: state.ssid, rssi: -52, channel: 6, security: 'WPA2/3' }] }), true;
 		if (method === 'GET' && path === '/api/mock/last') return json(res, 200, last), true;
 
+		if (await handleApi(backend, req, res)) return true;
+
 		const body = await readBody(req);
-		if (method === 'POST' && path === '/api/printer/refresh') {
-			if (state.connected) state.readAt = Date.now();
-			return json(res, 200, { ok: true }), true;
-		}
 		if (method === 'POST' && path === '/api/bt/scan') {
 			if (bt.pairing.state === 'pairing') return json(res, 409, { error: 'Bluetooth is busy; try again in a few seconds.' }), true;
 			bt.scanningUntil = Date.now() + SCAN_MS;
@@ -189,29 +192,6 @@ export function mockDevice(): Plugin {
 			state.paired = null;
 			state.connected = false;
 			return json(res, 200, { ok: true }), true;
-		}
-		if (method === 'POST' && path === '/api/print') {
-			const q = Object.fromEntries(url.searchParams);
-			const width = Number(q.width);
-			const height = Number(q.height);
-			const copies = Number(q.copies ?? 1);
-			if (!Number.isInteger(width) || width < 1 || !Number.isInteger(height) || height < 1 || height > 128)
-				return json(res, 400, { error: 'width and height are needed' }), true;
-			if (!Number.isInteger(copies) || copies < 1 || copies > 99) return json(res, 400, { error: 'copies must be 1 to 99' }), true;
-			if (body.length !== width * Math.ceil(height / 8))
-				return json(res, 400, { error: `the body is ${body.length} bytes, not ${width * Math.ceil(height / 8)}` }), true;
-			if (width > 7100) return json(res, 413, { error: 'The label is longer than the device can take (about 1 m)' }), true;
-			if (job && (job.state === 'queued' || job.state === 'printing'))
-				return json(res, 409, { error: 'A label is already printing' }), true;
-			if (!state.connected) return json(res, 409, { error: 'The printer is not connected' }), true;
-			if (state.errors.length) return json(res, 409, { error: `Printer reports: ${state.errors.join(', ')}` }), true;
-			const px = TAPE_PX[state.widthMm];
-			if (height !== px)
-				return json(res, 409, { error: `The label is ${height} dots high, but the loaded ${state.widthMm} mm tape needs ${px}` }), true;
-			last = { query: q, body: body.toString('base64') };
-			job = { id: nextId++, state: 'queued', copy: 0, copies, error: null };
-			run(job);
-			return json(res, 202, { ok: true, job: job.id }), true;
 		}
 		if (method === 'POST' && path === '/api/mock/state') {
 			Object.assign(state, JSON.parse(body.toString() || '{}'));

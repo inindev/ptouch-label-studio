@@ -74,7 +74,7 @@ const probe = document.createElement('canvas').getContext('2d')!;
 
 /** True if the family is installed: text set in it, with a generic fallback,
     measures differently from the fallback alone, for at least one fallback. */
-function isInstalled(family: string): boolean {
+export function isInstalled(family: string): boolean {
 	const text = 'mmmmmmmmmmlli WQ@#0';
 	return GENERIC.some((g) => {
 		probe.font = `72px ${g}`;

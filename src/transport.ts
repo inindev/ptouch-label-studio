@@ -19,9 +19,9 @@ export interface Transport {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** Input buffering shared by both transports: a background loop pushes
-    whatever arrives, receive() takes it out. */
-abstract class BufferedInput {
+/** Input buffering shared by the transports (also the Linux service's, in
+    linux/): a background loop pushes whatever arrives, receive() takes it out. */
+export abstract class BufferedInput {
 	private input: number[] = [];
 	private wake: (() => void) | null = null;
 	protected closed = false;
